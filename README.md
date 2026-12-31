@@ -29,6 +29,7 @@ Paste the new version into the Apps Script editor, then choose **Deploy > Manage
 There's nothing to build or install. With Node 22 or newer:
 
 - `npm start` runs the app on this computer with a stand-in for the sheet and made-up recipes.
-- `npm test` runs the tests.
+- `npm test` runs the quick tests.
+- `npm run flows` goes through every screen and pop-up in WebKit, the browser engine iPhones use, with real presses. It needs Linux with `webkit2gtk-driver` and `xvfb`. Run it before publishing a change.
 
 The font is Figtree, under the SIL Open Font License (`fonts/LICENSE.txt`).

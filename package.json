@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
+    "flows": "node test/flows/popups.js && node test/flows/screens.js",
     "start": "node test/dev-server.js"
   }
 }

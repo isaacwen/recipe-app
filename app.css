@@ -159,3 +159,5 @@ button,a,.tabs,.head,.bar,.nav,label{-webkit-user-select:none;user-select:none;-
 button:active,a.btn:active,a.recipe:active,a.linkcard:active,a.ib:active,a.st:active,.tabs a:active{opacity:.6}
 html:not(.keys) :is(button,a):focus-visible{outline:0}
 .field :is(input,textarea):focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+/* Leave room to scroll the last buttons clear of the message at the bottom. */
+#app:has(~ #toast:not(:empty)) main{padding-bottom:100px;scroll-padding-bottom:90px}

@@ -1,0 +1,20 @@
+// Real presses in WebKit, the iPhone's browser engine: every pop-up with a field, saved by button right after typing.
+import {wk} from './webkit.js';
+const h=await wk({}),{tap,type,go,text,w,row,js}=h;let ok=0,bad=0;
+const T=async(n,f)=>{try{await f();ok++}catch(e){bad++;console.log('FAIL',n,e.message.slice(0,300));await js(()=>document.querySelector('.sheet [data-act=close]')?.click())}};
+const has=async(re,no)=>{const t=await text();if(re.test(t)===!!no)throw Error(re+' in '+t.slice(0,300))};
+await h.connect();
+await T('pantry add',async()=>{await go('pantry');await tap('Add a pantry');await type('s-name','butter');await tap('Add item');await has(/Butter/);await w(900);if(!row('Pantry').some(p=>p.name==='Butter'))throw Error('not in sheet')});
+await T('pantry enter',async()=>{await tap('Add a pantry');await type('s-name','rice\uE007');await w(150);await has(/Rice/)});
+await T('pantry edit',async()=>{await tap('Rice');await type('s-name','paper');await tap('Save');await has(/paper/i)});
+await T('pantry flip',async()=>{await tap('Butter: have');await tap('Butter: out')});
+await T('link',async()=>{await go('');await tap('Add a recipe');await type('s-url','new.example/soup');await tap('Add link');await w(150);await has(/new\.example\/soup/)});
+await T('hand item + aisle',async()=>{await go('shopping');await tap('Add an item');await type('s-name','napkins');await type('s-amount','2');await tap('Aisle');await tap('Household');await tap('Add to list');await has(/Napkins/)});
+await T('item amount',async()=>{await tap('Details for Onion');await type('s-amount','7');await tap('Save');await w(900);if(!/7/.test(row('Shopping list').find(r=>r.name==='Onion').my_amount))throw Error('no amount')});
+await T('tick + portions',async()=>{await tap('More portions of Lemon');await has(/5/);await js(()=>document.querySelector('.tick').click())});
+await T('missing amount',async()=>{await go('recipe/R2');await tap('Missing');await type('s-amount','1');await type('s-unit','tsp');await tap('Save ingredient');await has(/1 tsp/)});
+await T('edit recipe',async()=>{await go('edit/R1');await type('f-name',' two');await tap('Add ingredient');await type('s-name','chili');await tap('Save ingredient');await has(/chili/);await tap('Add step');await type('step-2','Eat.');await tap('Save');await w(200);await has(/two[\s\S]*Eat\./)});
+await T('paste',async()=>{await go('paste/L2');await type('f-text','Ribs');await tap('Save');await w(200);await has(/short-ribs/)});
+await T('dishes search',async()=>{await go('dishes');await type('dq','miso');await tap('Miso');await tap('Update list');await w(200);await has(/Miso/)});
+await T('tap beside closes',async()=>{await tap('Add an item');await h.c('POST',h.S+'/actions',{actions:[{type:'pointer',id:'m',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',x:190,y:30},{type:'pointerDown',button:0},{type:'pointerUp',button:0}]}]});await w(150);if(await js(()=>!!document.querySelector('.sheet')))throw Error('still open')});
+await h.shot('wk-end');process.exitCode=bad?1:0;console.log({ok,bad},await js(()=>E));await h.end();
