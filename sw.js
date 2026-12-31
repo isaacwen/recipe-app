@@ -2,7 +2,7 @@
 // Uses the newest version when online and the saved one when not. Recipes are kept separately, by js/store.js.
 const CACHE = 'recipe-app';
 const FILES = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'js/app.js', 'js/store.js', 'js/logic.js', 'js/icons.js', 'js/keyboard.js', 'js/morph.js',
-  'icons/app.svg', 'icons/empty-recipes.svg', 'icons/empty-shopping.svg', 'icons/icon-180.png', 'icons/icon-512.png', 'fonts/figtree.woff2'];
+  'icons/app.svg', 'icons/empty-recipes.svg', 'icons/empty-shopping.svg', 'icons/pot-180.png', 'icons/pot-512.png', 'fonts/figtree.woff2'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
