@@ -19,15 +19,17 @@ svg{flex:none;display:block}
 :focus-visible{outline:3px solid var(--pri);outline-offset:2px}
 .sub{color:var(--sub)}.s15{font-size:15px;line-height:1.35}.b{font-weight:700}.grow{flex:1}.pri{color:var(--pri)}
 
-#app{height:100%;max-width:560px;margin:0 auto;display:flex;flex-direction:column}
+#app{height:calc(100% - var(--kb,0px));max-width:560px;margin:0 auto;display:flex;flex-direction:column}
 main{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:18px;padding:14px 20px 28px}
 main>*{flex:none}
 main.list{gap:12px;padding-top:4px}
 main.wide{gap:22px}
+/* iPhones blur whatever sits under the clock unless a solid, full-width, fixed box more than 10px tall is there. */
+#top{position:fixed;top:0;left:0;right:0;z-index:3;height:calc(env(safe-area-inset-top) + 12px);background-color:var(--bg);pointer-events:none}
 .head,.nav,.bar{flex:none;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 12px) 20px 10px}
 .nav{padding-inline:12px}.nav .grow{flex:1}
 .back{display:flex;align-items:center;gap:2px;min-height:44px;padding-right:10px;font-weight:600;text-decoration:none}
-.bar{justify-content:space-between;border-bottom:1px solid var(--line);padding-block:calc(env(safe-area-inset-top) + 8px) 8px}
+.bar{justify-content:space-between;border-bottom:1px solid var(--line);padding-block:calc(env(safe-area-inset-top) + 12px) 6px}
 .bar h1{font-size:17px;letter-spacing:0;text-align:center}
 .bar button{min-height:44px;min-width:60px;border:0;background:none;color:var(--pri);padding:0;text-align:left}
 .bar button:last-child{font-weight:700;text-align:right}
@@ -78,7 +80,7 @@ main.wide{gap:22px}
 
 .herobox{position:relative;margin:calc(-14px) -20px 0}
 .herobar{position:sticky;top:0;z-index:2;height:0;margin:0 -4px -18px;display:flex;gap:10px}
-.herobar>*{margin-top:calc(env(safe-area-inset-top) + 2px);box-shadow:0 1px 6px rgba(0,0,0,.18)}.herobar .gap{flex:1;box-shadow:none}
+.herobar>*{margin-top:calc(env(safe-area-inset-top) + 22px);box-shadow:0 1px 6px rgba(0,0,0,.18)}.herobar .gap{flex:1;box-shadow:none}
 .source{display:flex;align-items:center;gap:6px;min-height:44px;font-weight:600;overflow-wrap:anywhere}
 .ing{display:flex;flex-direction:column}
 .ing>*{display:flex;gap:14px;padding:10px 0;border-top:1px solid var(--line)}
@@ -137,10 +139,23 @@ section h2+.st,section h2+div>.st:first-child{margin-top:10px}
 .first{padding-top:calc(env(safe-area-inset-top) + 36px);padding-bottom:max(28px,env(safe-area-inset-bottom))}
 
 #layer:empty,#toast:empty{display:none}
-#layer{position:fixed;inset:0;z-index:10;background:var(--dim);display:flex;align-items:flex-end;justify-content:center}
-.sheet{width:100%;max-width:560px;max-height:calc(100% - env(safe-area-inset-top) - 24px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:18px;padding:20px 20px max(24px,calc(env(safe-area-inset-bottom) + 8px));border-radius:26px 26px 0 0;background:var(--bg)}
+#layer{position:fixed;inset:0;z-index:10;background:var(--dim);display:flex;align-items:flex-end;justify-content:center;padding-bottom:var(--kb,0px)}
+.sheet{width:100%;max-width:560px;max-height:calc(100% - env(safe-area-inset-top) - var(--pan,0px) - 24px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:18px;padding:20px 20px max(24px,calc(env(safe-area-inset-bottom) + 8px));border-radius:26px 26px 0 0;background:var(--bg)}
 .sheet>*{flex:none}.sheet header{display:flex;align-items:center;gap:10px}.sheet header h2{flex:1;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 72px);z-index:9;max-width:528px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 18px;min-height:56px;border-radius:16px;background:var(--ink);color:var(--bg);font-size:16px}
 #toast span{flex:1}#toast button{min-height:44px;padding:0 14px;border:0;background:none;color:var(--undo);font-weight:700}
-@media(prefers-reduced-motion:no-preference){.sheet.in{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:.4}}}
+@media(prefers-reduced-motion:no-preference){.sheet.in{animation:up .3s cubic-bezier(.2,.8,.2,1)}/* The iPhone scrolls to where a field is when it's focused, so a sheet with one mustn't be moving. */.sheet.in:focus-within:has(input:focus){animation:show .15s}@keyframes show{from{opacity:0}}@keyframes up{from{transform:translateY(100%)}}}
 .sheet h2[tabindex]{outline:0}
+
+/* While the keyboard is up, js/keyboard.js sets --kb to its height, and everything moves above it. */
+.kb .tabs,.kb .foot{display:none}
+.kb #layer::after{content:"";position:fixed;bottom:0;left:50%;width:min(100%,560px);transform:translateX(-50%);height:var(--kb);background:var(--bg)}
+.kb .field textarea.tall{min-height:200px}
+.kb .sheet{padding-bottom:16px;gap:14px}
+.kb #toast{bottom:calc(var(--kb) + 12px)}
+input,textarea{scroll-margin:34px 0 20px}
+/* Feels like an app: no text selection on controls, a pressed look, and focus rings only for real keyboards. */
+button,a,.tabs,.head,.bar,.nav,label{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button:active,a.btn:active,a.recipe:active,a.linkcard:active,a.ib:active,a.st:active,.tabs a:active{opacity:.6}
+html:not(.keys) :is(button,a):focus-visible{outline:0}
+.field :is(input,textarea):focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}

@@ -1,4 +1,6 @@
 import * as L from './logic.js';
+import './keyboard.js';
+import { morph } from './morph.js';
 import { icon } from './icons.js';
 import { store, onChange, open, change, connect, disconnect, sync } from './store.js';
 
@@ -38,9 +40,10 @@ const field = (key, label, val, { ph = '', hint = '', err = '', type = 'text', m
     : `<input type="${type}" ${mode ? `inputmode="${mode}"` : ''} ${type === 'password' || type === 'url' ? 'autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"' : 'autocomplete="off"'} ${common} value="${esc(val)}">`}${err || hint ? `<small id="${id}-h">${esc(err || hint)}</small>` : ''}</div>`;
 };
 const stepper = (n, act, id, what = 'portions') => `<div class="step"><button type="button" aria-label="Fewer ${esc(what)}" data-act="${act}" data-id="${esc(id)}" data-by="-1">${icon('minus', 20, 2.4)}</button><output>${esc(n)}</output><button type="button" aria-label="More ${esc(what)}" data-act="${act}" data-id="${esc(id)}" data-by="1">${icon('plus', 20, 2.4)}</button></div>`;
+const broken = new Set(); // photos that wouldn't load
 function pic(r, cls = '') {
   const hue = [...String(r.recipe_id)].reduce((s, c) => s + c.charCodeAt(0), 0) % 6;
-  const src = L.safeUrl(r.photo_url);
+  const safe = L.safeUrl(r.photo_url), src = broken.has(safe) ? '' : safe;
   return `<div class="pic c${hue} ${cls}">${icon('bowl', cls === 'hero' ? 96 : cls === 'p48' || cls === 'p52' ? 26 : 38, 1.6)}${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>`;
 }
 const box = `<span class="box">${icon('check', 18, 3)}</span>`;
@@ -271,22 +274,29 @@ function render() {
   const { name, id } = route(), here = location.hash, focused = document.activeElement?.id, old = $('main');
   if (old && shownRoute) ui.scroll[shownRoute] = old.scrollTop;
   const loading = store.address && !store.loaded;
-  $('#app').innerHTML = !store.address || ui.rekey ? connectScreen()
+  const page = !store.address || ui.rekey ? connectScreen()
     : loading ? head('Recipes') + `<main class="list"><p role="status" class="sub">Getting your recipes from the sheet…</p>${'<div class="recipe bones"><span></span><div><span></span><span></span></div></div>'.repeat(5)}</main>` + tabs('Recipes')
     : (screens[name] ?? screens.recipes)(id);
+  if (shownRoute === here) morph($('#app'), page); else $('#app').innerHTML = page;
   shownRoute = here;
   const main = $('main');
   if (main) main.scrollTop = ui.scroll[here] ?? 0;
+  fitText();
   drawSheet();
   drawToast();
   if (focused) { const el = document.getElementById(focused); if (el && document.activeElement !== el) el.focus({ preventScroll: true }); }
 }
+// Older iPhones can't grow a text box by themselves.
+const grows = CSS.supports('field-sizing', 'content');
+function fitText() { if (!grows) document.querySelectorAll('#app textarea').forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 3 + 'px'; }); }
 function drawSheet() {
   const layer = $('#layer'), s = ui.sheet;
   $('#app').inert = !!s;
   if (!s) { layer.innerHTML = ''; if (lastSheet && returnTo) document.querySelector(returnTo)?.focus({ preventScroll: true }); lastSheet = null; return; }
   const [title, body] = sheets[s.type](s), fresh = lastSheet !== s.type, top = layer.firstElementChild?.scrollTop ?? 0, focused = document.activeElement?.id;
-  layer.innerHTML = `<section class="sheet ${lastSheet ? '' : 'in'}" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><header><h2 id="sheet-title" tabindex="-1">${title}</h2>${ib('x', 'Close', 'close')}</header>${body}</section>`;
+  const html = `<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><header><h2 id="sheet-title" tabindex="-1">${title}</h2>${ib('x', 'Close', 'close')}</header>${body}</section>`;
+  if (fresh) layer.innerHTML = html; else morph(layer, html);
+  if (!lastSheet) layer.firstElementChild.classList.add('in');
   lastSheet = s.type;
   if (fresh) (layer.querySelector('input') && s.focus !== false ? layer.querySelector('input') : $('#sheet-title')).focus({ preventScroll: true });
   else { layer.firstElementChild.scrollTop = top; if (focused) document.getElementById(focused)?.focus({ preventScroll: true }); }
@@ -490,7 +500,7 @@ const inputs = {
   recipe(v, k) { ui.drafts.edit.recipe[k] = v; ui.drafts.edit.dirty = true; },
   step(v, k) { ui.drafts.edit.steps[k] = v; ui.drafts.edit.dirty = true; },
 };
-document.addEventListener('input', (e) => { const { in: kind, key } = e.target.dataset; if (kind) inputs[kind]?.(e.target.value, key); });
+document.addEventListener('input', (e) => { const { in: kind, key } = e.target.dataset; if (kind) inputs[kind]?.(e.target.value, key); if (e.target.matches('textarea')) fitText(); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && ui.sheet) return close();
   if (e.key === 'Enter' && e.target.matches('.sheet input, .first input')) { e.preventDefault(); e.target.closest('.sheet, .first').querySelector('button.btn')?.click(); }
@@ -501,7 +511,7 @@ document.addEventListener('keydown', (e) => {
     if (moveIng(k, to)) { render(); document.querySelectorAll('.grip')[to].focus(); }
   }
 });
-document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.pic')) e.target.remove(); }, true);
+document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.pic')) { broken.add(e.target.getAttribute('src')); e.target.remove(); }; }, true);
 
 function moveIng(from, to) {
   const d = ui.drafts.edit;
