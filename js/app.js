@@ -296,9 +296,10 @@ function drawSheet() {
   const [title, body] = sheets[s.type](s), fresh = lastSheet !== s.type, top = layer.firstElementChild?.scrollTop ?? 0, focused = document.activeElement?.id;
   const html = `<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><header><h2 id="sheet-title" tabindex="-1">${title}</h2>${ib('x', 'Close', 'close')}</header>${body}</section>`;
   if (fresh) layer.innerHTML = html; else morph(layer, html);
-  if (!lastSheet) layer.firstElementChild.classList.add('in');
+  const typeFirst = s.focus !== false && layer.querySelector('input');
+  if (!lastSheet) layer.firstElementChild.classList.add(typeFirst ? 'fade' : 'in');
   lastSheet = s.type;
-  if (fresh) (layer.querySelector('input') && s.focus !== false ? layer.querySelector('input') : $('#sheet-title')).focus({ preventScroll: true });
+  if (fresh) (typeFirst || $('#sheet-title')).focus({ preventScroll: true });
   else { layer.firstElementChild.scrollTop = top; if (focused) document.getElementById(focused)?.focus({ preventScroll: true }); }
 }
 function drawToast() { const t = ui.toast; $('#toast').innerHTML = t && !ui.sheet ? `<span>${esc(t.text)}</span>${t.undo ? '<button type="button" data-act="undo">Undo</button>' : ''}` : ''; }
@@ -483,8 +484,10 @@ const act = {
 };
 
 // ---- events --------------------------------------------------------------------------------
+let pressed = null; // a tap that starts on a button and ends beside the sheet mustn't close it
+document.addEventListener('pointerdown', (e) => { pressed = e.target; }, true);
 document.addEventListener('click', (e) => {
-  if (e.target.id === 'layer') return close();
+  if (e.target.id === 'layer') return pressed === e.target ? close() : undefined;
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   if (!el.closest('#layer')) returnTo = `#app [data-act="${el.dataset.act}"][data-id="${CSS.escape(el.dataset.id ?? '')}"]`;

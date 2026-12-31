@@ -17,7 +17,7 @@ function apply(px, pan = 0) {
 }
 
 function measure() {
-  if (!vv || vv.scale > 1.05) return;
+  if (!vv || vv.scale > 1.05 || (pressing && !isField(document.activeElement))) return;
   const covered = root.clientHeight - vv.height - vv.offsetTop, el = document.activeElement;
   if (isField(el) && root.clientHeight - vv.height > 120) {
     guess = 0; clearTimeout(timer);
@@ -37,10 +37,16 @@ document.addEventListener('focusin', (e) => {
     timer = setTimeout(() => { guess = 0; measure(); }, 900); // no keyboard came, such as with a Bluetooth one
   }
 });
-document.addEventListener('focusout', () => setTimeout(() => {
-  if (isField(document.activeElement)) return;
+// Leaving a field moves things back down, but never between pressing a button and letting go of it,
+// because the tap would then land on something else.
+let pressing = false;
+function settle() {
+  if (pressing || isField(document.activeElement)) return;
   guess = 0; clearTimeout(timer); apply(0); scrollTo(0, 0);
-}, 60));
+}
+document.addEventListener('focusout', () => setTimeout(settle, 60));
+addEventListener('pointerdown', () => { pressing = true; }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { pressing = false; settle(); }, 120), true);
 vv?.addEventListener('resize', measure);
 vv?.addEventListener('scroll', measure);
 addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.startsWith('Arrow')) root.classList.add('keys'); });
