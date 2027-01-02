@@ -1,10 +1,10 @@
 // Keeps a full copy of the sheet on the phone, and a queue of changes that haven't been sent yet.
 // What you see is always: the last copy from the sheet + the queued changes.
-import { rebuildShopping } from './logic.js';
+import { rebuildShopping, normName, NAMES_TAB } from './logic.js';
 
 const TABS = ['Links', 'Recipes', 'Ingredients', 'Dishes', 'Shopping list', 'Pantry', 'Aisles'];
-const emptyData = () => Object.fromEntries(TABS.map((t) => [t, []]));
-const blank = () => ({ address: '', key: '', sheetUrl: '', lastSaved: '', loaded: false, data: emptyData(), queue: [] });
+const emptyData = () => Object.fromEntries([...TABS, NAMES_TAB].map((t) => [t, []]));
+const blank = () => ({ address: '', key: '', sheetUrl: '', lastSaved: '', loaded: false, oldScript: false, data: emptyData(), queue: [] });
 
 export const store = { ...blank(), ready: false, syncing: false, problem: '', detail: '' };
 const listeners = new Set();
@@ -28,14 +28,16 @@ async function kv(mode, run) {
   });
 }
 const keep = () => {
-  const { address, key, sheetUrl, lastSaved, loaded, data, queue } = store;
-  return kv('readwrite', (s) => s.put({ address, key, sheetUrl, lastSaved, loaded, data, queue }, 'state')).catch((e) => {
+  const { address, key, sheetUrl, lastSaved, loaded, oldScript, data, queue } = store;
+  return kv('readwrite', (s) => s.put({ address, key, sheetUrl, lastSaved, loaded, oldScript, data, queue }, 'state')).catch((e) => {
     store.problem = 'phone_storage'; store.detail = String(e?.message ?? e); emit();
   });
 };
 
 export async function open() {
   try { Object.assign(store, await kv('readonly', (s) => s.get('state')) ?? {}); } catch { /* first run, or storage is blocked */ }
+  store.data[NAMES_TAB] ??= []; // a copy saved before this tab existed
+  if (store.loaded) refreshList();
   store.ready = true;
   emit();
   navigator.storage?.persist?.().catch(() => {});
@@ -70,6 +72,7 @@ export function applyOp(d, op) {
     case 'putPantry': put(d.Pantry, 'pantry_id', op.row); break;
     case 'deletePantry': d.Pantry = d.Pantry.filter((p) => p.pantry_id !== op.pantry_id); break;
     case 'putAisle': put(d.Aisles, 'name', op.row); break;
+    case 'putNames': put(d[NAMES_TAB], 'name', op.row); break;
   }
 }
 
@@ -110,8 +113,15 @@ async function call(address, key, ops) {
 }
 
 function take(reply) {
-  store.data = reply.data;
+  // A sheet whose script is from before ingredient names existed ignores them, so they stay on this phone until it's updated.
+  const mine = store.data[NAMES_TAB] ?? [], theirs = reply.data[NAMES_TAB], wasOld = store.oldScript;
+  store.oldScript = !theirs;
+  store.data = { ...reply.data, [NAMES_TAB]: theirs ?? mine };
   store.queue.forEach((op) => applyOp(store.data, op));
+  if (theirs && wasOld) for (const row of mine) {
+    const old = store.data[NAMES_TAB].find((r) => normName(r.name) === normName(row.name));
+    if (!old || old.updated_at < row.updated_at) enqueue({ op: 'putNames', row: { ...row, name: old?.name ?? row.name } });
+  }
   Object.assign(store, { sheetUrl: reply.sheet_url ?? '', lastSaved: new Date().toISOString(), loaded: true, problem: '', detail: '' });
   refreshList();
 }

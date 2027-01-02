@@ -120,3 +120,50 @@ test('search covers name, ingredient and tag', () => {
   assert.deepEqual(ids('', 'Quick'), ['R1', 'R4']);
   assert.deepEqual(ids('rhubarb'), []);
 });
+
+const add = (d, ...names) => { names.forEach((name, k) => d.Ingredients.push({ ingredient_id: 'X' + k + name, recipe_id: 'R4', position: String(9 + k), amount: '1', amount_max: '', unit: 'tbsp', name, note: '', aisle: 'Other', uncertain: 'No', original_text: name })); d.Dishes = [{ dish_id: 'D', recipe_id: 'R4', portions: '2' }]; return d; };
+const names = (name, other_names, weee_search = '') => ({ name, other_names, weee_search, updated_at: now });
+
+test('different names for one ingredient become one line', () => {
+  const d = built(add(fixture(), 'vegetable oil', 'oil', 'olive oil', 'brown sugar'));
+  assert.equal(find(d, 'Oil').amount, '2 tbsp'); assert.equal(find(d, 'Olive oil').amount, '1 tbsp'); assert.equal(find(d, 'Sugar').amount, '1 tbsp');
+  assert.deepEqual(L.neededItems(d).get('oil').uses.map((u) => u.as), ['vegetable oil', '']);
+  assert.equal(d.Ingredients.at(-1).name, 'brown sugar');
+});
+
+test('your own entry replaces a starting one, and an emptied entry switches it off', () => {
+  const d = add(fixture(), 'vegetable oil', 'sunflower oil', 'sea salt');
+  d['Ingredient names'] = [names('oil', 'Sunflower oil'), names('Salt', '')]; built(d);
+  assert.deepEqual(d['Shopping list'].map((r) => r.name), ['Miso', 'Mushrooms', 'Vegetable oil', 'Oil', 'Sea salt']);
+});
+
+test('lines already on the list merge, and stay checked only if both were', () => {
+  for (const [a, b, out] of [['Yes', 'Yes', 'Yes'], ['Yes', 'No', 'No']]) {
+    const d = add(fixture(), 'butter', 'ghee'); built(d);
+    find(d, 'Butter').checked = a; find(d, 'Ghee').checked = b;
+    d['Ingredient names'] = [names('Butter', 'ghee')]; built(d);
+    assert.equal(d['Shopping list'].filter((r) => /butter|ghee/i.test(r.name)).length, 1);
+    assert.equal(find(d, 'Butter').checked, out); assert.equal(find(d, 'Butter').amount, '2 tbsp'); assert.ok(!('merged' in find(d, 'Butter')));
+    const before = JSON.stringify(d['Shopping list']); assert.equal(JSON.stringify(L.rebuildShopping(d, 'later')), before);
+  }
+});
+
+test('the pantry matches other names, and the last change counts', () => {
+  const d = add(fixture(), 'sea salt');
+  assert.equal(L.pantryStatus(d, 'sea salt'), 'have');
+  d.Pantry.push({ pantry_id: 'P9', name: 'Kosher salt', status: 'out', updated_at: now });
+  assert.equal(L.pantryStatus(d, 'sea salt'), 'out'); assert.equal(L.pantryItems(d).filter((p) => p.name === 'Salt').length, 1);
+});
+
+test('Weee searches use your words, or the plain name', () => {
+  const d = fixture(), q = (n) => new URL(L.weeeUrl(d, n)).searchParams.get('keyword');
+  assert.equal(q('Chickpeas, 15 oz'), 'Chickpeas'); assert.equal(q('rice cooking wine (mijiu)'), 'rice cooking wine');
+  d['Ingredient names'] = [names('Oil', 'vegetable oil', 'avocado oil & spray')];
+  assert.equal(q('Oil'), 'avocado oil & spray'); assert.equal(q('Vegetable oil'), 'avocado oil & spray');
+});
+
+test('a name can only belong to one entry', () => {
+  const d = fixture();
+  assert.match(L.namesProblem(d, 'Fat', ['vegetable oil']), /already counts as Oil/); assert.match(L.namesProblem(d, 'Fat', ['oil']), /own entry/);
+  assert.equal(L.namesProblem(d, 'Oil', ['vegetable oil', 'sunflower oil']), '');
+});

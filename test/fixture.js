@@ -31,4 +31,5 @@ export const fixture = () => (n = 0, {
   'Shopping list': [],
   Pantry: [['P1', 'Olive oil', 'have'], ['P2', 'Cumin', 'have'], ['P3', 'Oregano', 'have'], ['P4', 'Salt', 'have'], ['P5', 'Smoked paprika', 'out']].map(([pantry_id, name, status]) => ({ pantry_id, name, status, updated_at: at })),
   Aisles: [],
+  'Ingredient names': [],
 });

@@ -55,7 +55,7 @@ main.wide{gap:22px}
 .note>div{flex:1;display:flex;flex-direction:column;gap:8px}
 .note.warn{background:var(--warnbg);color:var(--warnink)}.note.bad{background:var(--badbg);color:var(--bad)}.note.ok{background:var(--okbg);color:var(--ok)}
 .note button{align-self:flex-start;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--warnink);color:var(--warnbg);font-weight:600}
-.note.bad button{background:var(--bad);color:var(--badbg)}
+.note a:not(.btn){display:flex;align-items:center;min-height:44px;color:inherit;font-weight:600}.note.bad button{background:var(--bad);color:var(--badbg)}
 
 .searchbar{display:flex;align-items:center;gap:10px;min-height:46px;width:100%;padding:0 14px;border-radius:14px;border:0;background:var(--card);color:var(--sub);text-align:left;text-decoration:none}
 .searchtop{flex:none;display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 12px) 20px 12px}
@@ -92,7 +92,7 @@ main.wide{gap:22px}
 
 .st{display:flex;gap:12px;padding:14px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
 .st>i{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;border-radius:12px;background:var(--card);color:var(--sub)}
-.st div{flex:1}.st strong{display:block;font-weight:600;overflow-wrap:anywhere}.st small{display:block;font-size:15px;color:var(--sub)}
+button.st{width:100%;align-items:center;border-width:1px 0 0;background:none;text-align:left}.st div{flex:1}.st strong{display:block;font-weight:600;overflow-wrap:anywhere}.st small{display:block;font-size:15px;color:var(--sub)}
 .st.bad>i{background:var(--badbg)}.st.bad>i,.st.bad small{color:var(--bad)}.st.warn>i{background:var(--warnbg)}.st.warn>i,.st.warn small{color:var(--warnink)}.st.ok>i{background:var(--okbg)}.st.ok>i,.st.ok small{color:var(--ok)}
 section h2+.st,section h2+div>.st:first-child{margin-top:10px}
 
@@ -117,6 +117,7 @@ section h2+.st,section h2+div>.st:first-child{margin-top:10px}
 .item .what{flex:1;line-height:1.3;font-weight:500;overflow-wrap:anywhere}.item small{display:block;font-size:14px;font-weight:400;color:var(--sub)}
 .item .amt{font-weight:700;text-align:right;max-width:46%}
 .item .more{display:flex;align-items:center;justify-content:flex-end;width:44px;height:44px;margin-left:-8px;border:0;background:none;color:var(--sub);padding:0;flex:none}
+.item .weee{display:flex;align-items:center;justify-content:flex-end;min-width:58px;height:58px;padding-left:10px;flex:none;text-decoration:none}.item .weee span{padding:6px 9px;border-radius:10px;background:var(--tint);color:var(--tintink);font-size:14px;font-weight:600}
 .box{display:flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;border-radius:9px;border:2px solid var(--fieldline)}
 [aria-pressed=true] .box{background:var(--pri);border-color:var(--pri);color:var(--onpri)}[aria-pressed=false] .box svg{display:none}
 .item [aria-pressed=true] .name,.item [aria-pressed=true] .amt{text-decoration:line-through;color:var(--sub)}
@@ -156,7 +157,7 @@ section h2+.st,section h2+div>.st:first-child{margin-top:10px}
 input,textarea{scroll-margin:34px 0 20px}
 /* Feels like an app: no text selection on controls, a pressed look, and focus rings only for real keyboards. */
 button,a,.tabs,.head,.bar,.nav,label{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-button:active,a.btn:active,a.recipe:active,a.linkcard:active,a.ib:active,a.st:active,.tabs a:active{opacity:.6}
+button:active,a.btn:active,a.recipe:active,a.linkcard:active,a.ib:active,a.weee:active,a.st:active,.tabs a:active{opacity:.6}
 html:not(.keys) :is(button,a):focus-visible{outline:0}
 .field :is(input,textarea):focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
 /* Leave room to scroll the last buttons clear of the message at the bottom. */

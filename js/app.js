@@ -58,6 +58,10 @@ const metaOf = (r) => [r.total_minutes && `${r.total_minutes} min`, r.servings &
 const byId = (id) => L.liveRecipes(data()).find((r) => r.recipe_id === id);
 const review = (r) => { const n = L.missingCount(data(), r.recipe_id); return n ? `Check ${plural(n, 'amount')}` : 'Check this recipe'; };
 
+const SCRIPT_HELP = 'https://github.com/isaacwen/recipe-app#if-you-change-sheetcodegs';
+// The sheet's script is a copy someone pasted in, so it can be older than the app.
+const oldScriptNote = () => (store.oldScript ? note('warn', 'alert', 'Ingredient names and Weee searches are kept on this phone only, until the script in your sheet is updated.', `<a href="${SCRIPT_HELP}" target="_blank" rel="noopener noreferrer">How to update it</a>`) : '');
+
 function statusNote() {
   const n = store.queue.length;
   if (store.problem === 'offline') return note('', 'off', `You’re offline.${n ? ` ${plural(n, 'change')} ${n === 1 ? 'is' : 'are'} saved on this phone and will be sent when you’re back.` : ''}`);
@@ -149,7 +153,7 @@ const screens = {
     const plus = ib('plus', 'Add an item by hand', 'addItem', 'main');
     if (!dishes.length && !v.total && !v.have.length) return head('Shopping', plus) + `<main class="list">${statusNote()}${empty('<img src="icons/empty-shopping.svg" alt="">', 'What are you cooking?', 'Pick dishes and how many portions. Your shopping list is worked out from them.', linkBtn('Choose dishes', '#/dishes', { ic: 'plus' }))}</main>` + tabs('Shopping');
     const uses = (e) => (e.hand ? 'Added by you' : [...new Set((e.need?.uses ?? []).map((u) => u.recipe))].join(', ')) + (e.missing ? ' · amount missing in recipe' : '');
-    const item = (e) => `<div class="item"><button type="button" class="tick" data-act="check" data-id="${esc(e.row.item_id)}" aria-pressed="${e.checked}">${box}<span class="what"><span class="name">${esc(e.row.name)}</span><small>${esc(uses(e))}</small></span>${e.missing && !e.shown ? chip('No amount', 'warn', 'alert') : `<span class="amt">${esc(e.shown)}</span>`}</button><button type="button" class="more" aria-label="Details for ${esc(e.row.name)}" data-act="item" data-id="${esc(e.row.item_id)}">${icon('more', 20)}</button></div>`;
+    const item = (e) => `<div class="item"><button type="button" class="tick" data-act="check" data-id="${esc(e.row.item_id)}" aria-pressed="${e.checked}">${box}<span class="what"><span class="name">${esc(e.row.name)}</span><small>${esc(uses(e))}</small></span>${e.missing && !e.shown ? chip('No amount', 'warn', 'alert') : `<span class="amt">${esc(e.shown)}</span>`}</button>${e.checked ? '' : `<a class="weee" href="${esc(e.weee)}" target="_blank" rel="noopener noreferrer" aria-label="Search Weee for ${esc(e.row.name)}"><span>Weee</span></a>`}<button type="button" class="more" aria-label="Details for ${esc(e.row.name)}" data-act="item" data-id="${esc(e.row.item_id)}">${icon('more', 20)}</button></div>`;
     return head('Shopping', plus) + `<main class="list wide">${statusNote()}<section class="dishes"><div class="between"><h2>Dishes</h2><span class="sub s15">portions</span></div>${dishes.map((x) => `<div class="dish">${pic(byId(x.recipe_id), 'p48')}<a href="#/recipe/${esc(x.recipe_id)}">${esc(byId(x.recipe_id).name)}</a>${stepper(x.portions, 'portion', x.dish_id, 'portions of ' + byId(x.recipe_id).name)}</div>`).join('')}<a class="textbtn" href="#/dishes">${icon('plus', 20, 2.4)}Add dishes</a></section>
       ${v.total ? `<p><strong>${v.left} left to buy</strong> <span class="sub">of ${v.total}</span></p>` : '<p class="sub">Nothing to buy.</p>'}
       ${v.aisles.map(([a, items]) => `<section><h2>${a}</h2>${items.map(item).join('')}</section>`).join('')}
@@ -165,7 +169,7 @@ const screens = {
 
   // ---- pantry ------------------------------------------------------------------------------
   pantry() {
-    const all = [...data().Pantry].sort((a, b) => a.name.localeCompare(b.name)), out = all.filter((p) => p.status !== 'have'), have = all.filter((p) => p.status === 'have');
+    const all = L.pantryItems(data()).sort((a, b) => a.name.localeCompare(b.name)), out = all.filter((p) => p.status !== 'have'), have = all.filter((p) => p.status === 'have');
     if (!all.length) return head('Pantry') + `<main class="list">${statusNote()}${empty(`<span class="art">${icon('jar', 76, 1.5)}</span>`, 'What do you always have?', 'Add things like salt, oil and rice. They’re left off your shopping list until you run out.', btn('Add an item', 'addPantry', { ic: 'plus' }))}</main>` + tabs('Pantry');
     const row = (p) => { const h = p.status === 'have'; return `<div class="pan"><button type="button" class="name" data-act="pantryItem" data-id="${esc(p.pantry_id)}">${esc(p.name)}</button><button type="button" class="sw" data-act="flip" data-id="${esc(p.pantry_id)}" aria-label="${esc(p.name)}: ${h ? 'have' : 'out'}. Tap to change"><span class="${h ? 'have-on' : ''}">Have</span><span class="${h ? '' : 'out-on'}">Out</span></button></div>`; };
     const part = (t, rows) => (rows.length ? `<section class="stack t8"><div class="between"><h2>${t}</h2><span class="sub s15">${rows.length}</span></div><div>${rows.map(row).join('')}</div></section>` : '');
@@ -182,8 +186,14 @@ const screens = {
       : store.syncing || n ? note('', 'retry', n ? `Sending ${plural(n, 'change')}…` : 'Checking your recipe sheet…') : note('ok', 'check', 'Connected to your recipe sheet. Everything is saved.');
     const kv = (a, b) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`;
     const last = data().Links.map((l) => l.tried_at).filter(Boolean).sort().at(-1), sheet = L.safeUrl(store.sheetUrl);
-    return nav('Recipes', '') + `<main><h1 class="small">Settings</h1>${state}<div>${kv('Last saved to the sheet', Cap(when(store.lastSaved)))}${kv('Last recipe import', Cap(when(last)))}${kv('Changes waiting to be sent', n || 'None')}${kv('Light or dark', 'Follows your iPhone')}</div>
-      <div class="stack">${btn('Save now', 'saveNow', { kind: 'soft', ic: 'retry', dis: store.syncing })}${sheet ? `<a class="btn soft" href="${esc(sheet)}" target="_blank" rel="noopener noreferrer">${icon('out', 20)}<span>Open the spreadsheet</span></a>` : ''}${btn('Disconnect this phone', 'askDisconnect', { kind: 'line', ic: 'key' })}</div></main>` + tabs('Recipes');
+    return nav('Recipes', '') + `<main><h1 class="small">Settings</h1>${state}${oldScriptNote()}<div>${kv('Last saved to the sheet', Cap(when(store.lastSaved)))}${kv('Last recipe import', Cap(when(last)))}${kv('Changes waiting to be sent', n || 'None')}${kv('Light or dark', 'Follows your iPhone')}</div>
+      <div class="stack">${btn('Save now', 'saveNow', { kind: 'soft', ic: 'retry', dis: store.syncing })}${sheet ? `<a class="btn soft" href="${esc(sheet)}" target="_blank" rel="noopener noreferrer">${icon('out', 20)}<span>Open the spreadsheet</span></a>` : ''}${linkBtn('Ingredient names and Weee searches', '#/names', { kind: 'soft', ic: 'search' })}${btn('Disconnect this phone', 'askDisconnect', { kind: 'line', ic: 'key' })}</div></main>` + tabs('Recipes');
+  },
+
+  names() {
+    const all = L.nameGroups(data()).sort((a, b) => a.name.localeCompare(b.name));
+    const row = (g) => `<button type="button" class="st" data-act="names" data-id="${esc(g.name)}"><div><strong>${esc(g.name)}</strong>${g.others.length ? `<small>Same as ${esc(g.others.join(', '))}</small>` : ''}${g.search ? `<small>Weee: “${esc(g.search)}”</small>` : ''}</div>${icon('right', 18)}</button>`;
+    return nav('Settings', 'settings', ib('plus', 'Add an ingredient name', 'names')) + `<main class="wide"><h1 class="small">Ingredient names</h1><p class="sub">Names listed together count as one ingredient on your shopping list and in your pantry. Recipes keep their own wording.</p>${oldScriptNote()}<div>${all.map(row).join('') || '<p class="sub">Nothing here yet. Tap + to add one.</p>'}</div></main>` + tabs('Recipes');
   },
 };
 
@@ -227,7 +237,12 @@ function editor(mode, id) {
 // ---- sheets that slide up ------------------------------------------------------------------
 const aisleBtn = (a) => `<button type="button" class="sel" data-act="pickAisle"><span>Aisle</span><strong>${esc(a)}${icon('right', 18)}</strong></button>`;
 const UNIT_WORDS = { g: 'grams', kg: 'kilograms', lb: 'pounds', oz: 'ounces', cup: 'cups', tsp: 'teaspoons', tbsp: 'tablespoons', ml: 'milliliters', l: 'liters', '': 'whole ones' };
+const namesBtn = (name) => btn('Names and Weee search', 'names', { kind: 'soft', ic: 'search', id: name });
 const sheets = {
+  names: (s) => [s.isNew ? 'Add an ingredient' : esc(s.name), (s.isNew ? field('name', 'Ingredient', s.name, { on: 'sheet', ph: 'Oil' }) : '')
+    + field('others', 'Other names for it', s.others, { on: 'sheet', area: 'step', ph: 'One on each line', hint: 'They’re added together and shown as this ingredient.', err: s.err })
+    + field('search', 'Search Weee for', s.search, { on: 'sheet', ph: L.plainSearch(s.name) || 'Same as the ingredient', hint: 'Leave empty to search for the ingredient’s name.' })
+    + btn('Save', 'saveNames') + (s.saved ? btn('Remove this entry', 'removeNames', { kind: 'bad', ic: 'trash' }) : '')],
   addLink: (s) => ['Add a recipe', field('url', 'Recipe link', s.url, { type: 'url', ph: 'Paste a web address', on: 'sheet', err: s.err })
     + (s.dup?.recipe ? `<div class="portions">${pic(s.dup.recipe, 'p60')}<div class="grow"><strong>You already have this one</strong><small>${esc(s.dup.recipe.name)}</small></div></div>` + linkBtn('Open recipe', '#/recipe/' + s.dup.recipe.recipe_id)
       : s.dup?.link ? note('', 'clock', s.dup.link.status === 'failed' ? 'You added this link before, but it couldn’t be read.' : 'This link is already in line.') + linkBtn('Open link', '#/link/' + s.dup.link.link_id)
@@ -247,12 +262,12 @@ const sheets = {
   item: (s) => {
     const row = data()['Shopping list'].find((x) => x.item_id === s.id);
     if (!row) return ['Item', '<p class="sub">This item isn’t on the list anymore.</p>'];
-    if (L.yes(row.added_by_hand)) return [esc(row.name), `<p class="sub">You added this yourself.</p>${field('amount', 'Amount to buy', s.amount, { on: 'sheet', ph: 'Optional' })}${aisleBtn(s.aisle)}${btn('Save', 'saveItem')}${btn('Remove from list', 'removeItem', { kind: 'bad', ic: 'trash' })}`];
-    const need = L.neededItems(data()).get(L.normName(row.name)), groups = need?.groups ?? [], buy = L.buyText(groups);
-    return [esc(row.name), `<div>${(need?.uses ?? []).map((u) => `<div class="kv tight"><span class="grow">${esc(u.recipe)}, ${esc(plural(Number(u.portions), 'portion'))}${u.note ? ` <span class="sub">(${esc(u.note)})</span>` : ''}</span><strong>${esc(u.text)}</strong></div>`).join('')}</div>`
+    if (L.yes(row.added_by_hand)) return [esc(row.name), `<p class="sub">You added this yourself.</p>${field('amount', 'Amount to buy', s.amount, { on: 'sheet', ph: 'Optional' })}${aisleBtn(s.aisle)}${btn('Save', 'saveItem')}${namesBtn(row.name)}${btn('Remove from list', 'removeItem', { kind: 'bad', ic: 'trash' })}`];
+    const need = L.neededItems(data()).get(L.nameLookup(data()).key(row.name)), groups = need?.groups ?? [], buy = L.buyText(groups);
+    return [esc(row.name), `<div>${(need?.uses ?? []).map((u) => `<div class="kv tight"><span class="grow">${esc(u.recipe)}, ${esc(plural(Number(u.portions), 'portion'))}${u.as ? `, as ${esc(u.as)}` : ''}${u.note ? ` <span class="sub">(${esc(u.note)})</span>` : ''}</span><strong>${esc(u.text)}</strong></div>`).join('')}</div>`
       + (groups.length > 1 ? `<p class="sub s15">${esc(Cap(list(groups.map((g) => UNIT_WORDS[g.unit] ?? g.unit + 's'))))} can’t be added safely, so both are shown.</p>` : '')
       + (buy !== row.amount && buy ? `<p class="sub s15">Exactly ${esc(row.amount)}, rounded up to ${esc(buy)}.</p>` : '')
-      + field('amount', 'Amount to buy', s.amount, { on: 'sheet', ph: 'Optional' }) + aisleBtn(s.aisle) + btn('Save', 'saveItem') + btn('I have this: add to pantry', 'haveItem', { kind: 'soft', ic: 'jar' })];
+      + field('amount', 'Amount to buy', s.amount, { on: 'sheet', ph: 'Optional' }) + aisleBtn(s.aisle) + btn('Save', 'saveItem') + btn('I have this: add to pantry', 'haveItem', { kind: 'soft', ic: 'jar' }) + namesBtn(row.name)];
   },
   addItem: (s) => ['Add an item', field('name', 'Item', s.name, { on: 'sheet', ph: 'Paper towels', err: s.err }) + field('amount', 'Amount', s.amount, { on: 'sheet', ph: 'Optional' }) + aisleBtn(s.aisle) + btn('Add to list', 'saveNewItem')],
   finish: () => { const n = L.shoppingView(data()).left; return ['Finish shopping?', `<p class="sub">${n ? `${plural(n, 'item')} ${n === 1 ? 'isn’t' : 'aren’t'} checked off. ` : ''}Finishing clears the dishes and the whole list.</p>${btn('Finish and clear list', 'saveFinish')}${btn('Keep shopping', 'close', { kind: 'soft' })}`]; },
@@ -313,9 +328,15 @@ const saveRecipe = (recipe, ingredients) => ({ op: 'putRecipe', recipe: { ...rec
 const shoppingOp = (fn) => ({ op: 'putShopping', rows: fn(data()['Shopping list']) });
 const patchItem = (id, more) => shoppingOp((rows) => rows.map((r) => (r.item_id === id ? { ...r, ...more, updated_at: now() } : r)));
 const aisleOp = (name, aisle) => {
-  const old = data().Aisles.find((a) => L.normName(a.name) === L.normName(name));
-  return { op: 'putAisle', row: { name: old?.name ?? Cap(name.trim()), aisle, updated_at: now() } };
+  const look = L.nameLookup(data()), old = data().Aisles.find((a) => L.normName(a.name) === L.normName(look.name(name)));
+  return { op: 'putAisle', row: { name: old?.name ?? look.name(name), aisle, updated_at: now() } };
 };
+const namesOp = (name, others, search) => {
+  const old = data()[L.NAMES_TAB].find((r) => L.normName(r.name) === L.normName(name));
+  return { op: 'putNames', row: { name: old?.name ?? Cap(name.trim()), other_names: others.join('\n'), weee_search: search, updated_at: now() } };
+};
+const pantryRow = (id) => data().Pantry.find((p) => p.pantry_id === id);
+const pantryItem = (id) => L.pantryItems(data()).find((p) => p.rows.some((r) => r.pantry_id === id));
 const setPortions = (dish, n) => ({ op: 'putDish', row: { ...dish, portions: String(n) } });
 const dishFor = (id) => data().Dishes.find((x) => x.recipe_id === id);
 const newDish = (recipe_id, n) => ({ op: 'putDish', row: { dish_id: L.newId('D'), recipe_id, portions: String(n), added_at: now() } });
@@ -423,8 +444,8 @@ const act = {
     change(s.aisle !== s.wasAisle && aisleOp(s.name, s.aisle), patchItem(s.id, { aisle: s.aisle, ...(a === s.wasAmount ? {} : hand ? { amount: a } : { my_amount: a }) }));
   },
   haveItem() {
-    const s = ui.sheet, old = data().Pantry.find((p) => L.normName(p.name) === L.normName(s.name)); ui.sheet = null;
-    change({ op: 'putPantry', row: { pantry_id: old?.pantry_id ?? L.newId('P'), name: old?.name ?? s.name, status: 'have', updated_at: now() } }, patchItem(s.id, { buy_anyway: 'No', checked: 'No' }));
+    const s = ui.sheet, key = L.nameLookup(data()).key(s.name), old = L.pantryItems(data()).find((p) => p.key === key); ui.sheet = null;
+    change({ op: 'putPantry', row: { pantry_id: old?.pantry_id ?? L.newId('P'), name: old ? pantryRow(old.pantry_id).name : s.name, status: 'have', updated_at: now() } }, patchItem(s.id, { buy_anyway: 'No', checked: 'No' }));
     toast(`${s.name} is in your pantry`);
   },
   removeItem() { const { id, name } = ui.sheet, rows = data()['Shopping list']; ui.sheet = null; change(shoppingOp((x) => x.filter((r) => r.item_id !== id))); toast(`${name} removed`, () => change({ op: 'putShopping', rows })); },
@@ -451,16 +472,40 @@ const act = {
   setAisle(a) { ui.sheet = { ...ui.sheet.back, aisle: a, picked: true, focus: false }; drawSheet(); },
   // pantry
   addPantry: () => sheet('addPantry', { name: '' }),
-  pantryItem(id) { sheet('pantryItem', { id, name: data().Pantry.find((p) => p.pantry_id === id).name, focus: false }); },
+  pantryItem(id) { const { name } = pantryItem(id); sheet('pantryItem', { id, name, was: name, focus: false }); },
   savePantry() {
-    const s = ui.sheet, name = s.name.trim(), same = data().Pantry.find((p) => p.pantry_id !== s.id && L.normName(p.name) === L.normName(name));
-    s.err = !name ? 'Type a name.' : same ? `${same.name} is already in your pantry.` : '';
+    const s = ui.sheet, name = s.name.trim(), look = L.nameLookup(data()), item = s.id && pantryItem(s.id);
+    const same = L.pantryItems(data(), look).find((p) => p.key === look.key(name) && p.key !== item?.key);
+    s.err = !name ? 'Type a name.' : !same ? '' : L.normName(same.name) === L.normName(name) ? `${same.name} is already in your pantry.` : `${Cap(name)} counts as ${same.name}, which is already in your pantry.`;
     if (s.err) return drawSheet();
-    const old = data().Pantry.find((p) => p.pantry_id === s.id); ui.sheet = null;
-    change({ op: 'putPantry', row: { pantry_id: old?.pantry_id ?? L.newId('P'), name: Cap(name), status: old?.status ?? 'have', updated_at: now() } });
+    ui.sheet = null;
+    if (item && name === s.was) return render();
+    change({ op: 'putPantry', row: { pantry_id: item?.pantry_id ?? L.newId('P'), name: Cap(name), status: item?.status ?? 'have', updated_at: now() } },
+      item?.rows.filter((p) => p.pantry_id !== item.pantry_id).map((p) => ({ op: 'deletePantry', pantry_id: p.pantry_id })));
   },
-  removePantry() { const p = data().Pantry.find((x) => x.pantry_id === ui.sheet.id); ui.sheet = null; change({ op: 'deletePantry', pantry_id: p.pantry_id }); toast(`${p.name} removed`, () => change({ op: 'putPantry', row: { ...p, updated_at: now() } })); },
-  flip(id) { const p = data().Pantry.find((x) => x.pantry_id === id); change({ op: 'putPantry', row: { ...p, status: p.status === 'have' ? 'out' : 'have', updated_at: now() } }); },
+  removePantry() {
+    const { name, rows } = pantryItem(ui.sheet.id); ui.sheet = null;
+    change(rows.map((p) => ({ op: 'deletePantry', pantry_id: p.pantry_id })));
+    toast(`${name} removed`, () => change(rows.map((row) => ({ op: 'putPantry', row }))));
+  },
+  flip(id) { const p = pantryItem(id), status = p.status === 'have' ? 'out' : 'have', updated_at = now(); change(p.rows.map((row) => ({ op: 'putPantry', row: { ...row, status, updated_at } }))); },
+  // ingredient names and Weee searches
+  names(name) {
+    const g = name ? L.nameLookup(data()).group(name) : undefined;
+    sheet('names', { isNew: !name, name: g?.name ?? name ?? '', others: g?.others.join('\n') ?? '', search: g?.search ?? '', saved: !!g, ...(name ? { focus: false } : {}) });
+  },
+  saveNames() {
+    const s = ui.sheet, name = s.name.trim(), seen = new Set([L.normName(name)]);
+    const others = L.splitNames(s.others).filter((o) => { const k = L.normName(o); return k && !seen.has(k) && seen.add(k); });
+    s.err = !L.normName(name) ? 'Type the ingredient first.' : s.isNew && L.nameGroups(data()).some((g) => g.key === L.normName(name)) ? `${Cap(name)} is already in the list.`
+      : !others.length && !s.search.trim() && !s.saved ? 'Add another name or a Weee search.' : L.namesProblem(data(), name, others);
+    if (s.err) return drawSheet();
+    ui.sheet = null; change(namesOp(name, others, s.search.trim()));
+  },
+  removeNames() {
+    const { name } = ui.sheet, g = L.nameLookup(data()).group(name); ui.sheet = null;
+    change(namesOp(name, [], '')); toast(`${g.name} entry removed`, () => change(namesOp(name, g.others, g.search)));
+  },
   // connection
   async connect() {
     const d = ui.drafts.connect; d.errA = d.errK = '';
@@ -542,7 +587,7 @@ function arrive() {
   const { name, id } = route();
   ui.sheet = null; ui.rekey = false;
   // Lists keep their place. A recipe opens at the top, unless you're coming back from editing it.
-  if (/^(edit|new|paste|link|dishes|settings)$/.test(name) || (name === 'recipe' && !shownRoute.startsWith('#/edit/'))) delete ui.scroll[location.hash];
+  if (/^(edit|new|paste|link|dishes|settings|names)$/.test(name) || (name === 'recipe' && !shownRoute.startsWith('#/edit/'))) delete ui.scroll[location.hash];
   if (name !== 'links') ui.added = false;
   if (name !== 'edit' && name !== 'new') delete ui.drafts.edit;
   if (name !== 'paste' || ui.drafts.paste?.id !== id) delete ui.drafts.paste;

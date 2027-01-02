@@ -144,18 +144,73 @@ export function rose(oldText, newGroups) {
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+// ---- different names for the same ingredient ----
+export const NAMES_TAB = 'Ingredient names';
+// Names that count as the same thing from the start. An entry in the sheet with the same main name replaces one of these.
+const START_NAMES = {
+  Oil: ['vegetable oil', 'neutral oil', 'canola oil', 'cooking oil'],
+  Sugar: ['brown sugar', 'light brown sugar', 'dark brown sugar', 'white sugar', 'granulated sugar'],
+  Salt: ['sea salt', 'fine sea salt', 'kosher salt', 'table salt'],
+  'Black pepper': ['pepper', 'ground black pepper', 'freshly ground black pepper'],
+  'White pepper': ['white pepper powder', 'ground white pepper'],
+  'Sichuan pepper': ['Sichuan peppercorns'],
+  'Sesame oil': ['toasted sesame oil'],
+  'Green onion': ['scallion', 'spring onion'],
+  Cornstarch: ['corn starch'],
+};
+export const splitNames = (text) => String(text ?? '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+
+// Every entry in use: the sheet's own first, then the starting ones it doesn't replace. An emptied entry is switched off.
+export function nameGroups(d) {
+  const rows = d[NAMES_TAB] ?? [], taken = new Set(rows.map((r) => normName(r.name)));
+  return rows.filter((r) => normName(r.name) && (splitNames(r.other_names).length || String(r.weee_search ?? '').trim()))
+    .map((r) => ({ key: normName(r.name), name: cap(r.name.trim()), others: splitNames(r.other_names), search: String(r.weee_search ?? '').trim() }))
+    .concat(Object.entries(START_NAMES).filter(([n]) => !taken.has(normName(n))).map(([name, others]) => ({ key: normName(name), name, others, search: '' })));
+}
+
+// Looks up the entry a name belongs to. Build it once for a whole list.
+export function nameLookup(d) {
+  const groups = nameGroups(d), map = new Map();
+  for (const g of groups) if (!map.has(g.key)) map.set(g.key, g);
+  for (const g of groups) for (const o of g.others) if (!map.has(normName(o))) map.set(normName(o), g);
+  const group = (name) => map.get(normName(name));
+  return { group, key: (name) => group(name)?.key ?? normName(name), name: (name) => group(name)?.name ?? cap(String(name).trim()) };
+}
+
+// Why an entry can't be saved, or ''.
+export function namesProblem(d, name, others) {
+  const key = normName(name), groups = nameGroups(d).filter((g) => g.key !== key);
+  for (const o of [name, ...others]) {
+    const k = normName(o), g = groups.find((x) => x.key === k || x.others.some((y) => normName(y) === k));
+    if (!g) continue;
+    return g.key === k ? `${g.name} has its own entry. Remove that entry first.` : `${cap(o)} already counts as ${g.name}. Remove it there first.`;
+  }
+  return '';
+}
+
+// "Chickpeas, 15 oz" and "rice cooking wine (mijiu)" find more without the extra part.
+export const plainSearch = (name) => String(name ?? '').replace(/\([^)]*\)/g, ' ').replace(/,.*$/s, '').replace(/\s+/g, ' ').trim() || String(name ?? '').trim();
+export const weeeUrl = (d, name, look = nameLookup(d)) => 'https://www.weee.com/en/search?keyword=' + encodeURIComponent(look.group(name)?.search || plainSearch(name));
+
 export const liveRecipes = (d) => d.Recipes.filter((r) => !r.deleted_at);
 export const ingredientsOf = (d, id) => d.Ingredients.filter((i) => i.recipe_id === id).sort((a, b) => a.position - b.position);
 
-export function pantryStatus(d, name) {
-  const key = normName(name);
-  return d.Pantry.find((p) => normName(p.name) === key)?.status ?? '';
+// One entry per ingredient. If it's in the pantry under two names, the one changed last counts.
+export function pantryItems(d, look = nameLookup(d)) {
+  const items = new Map();
+  for (const p of d.Pantry) {
+    const key = look.key(p.name), had = items.get(key);
+    const last = had && String(had.updated_at) >= String(p.updated_at) ? had : p;
+    items.set(key, { ...last, name: look.name(p.name), key, rows: [...(had?.rows ?? []), p] });
+  }
+  return [...items.values()];
 }
+export const pantryStatus = (d, name, look = nameLookup(d), items = pantryItems(d, look)) => items.find((p) => p.key === look.key(name))?.status ?? '';
 
-export function aisleFor(d, name, fallback = 'Other') {
-  const key = normName(name);
-  const remembered = d.Aisles.find((a) => normName(a.name) === key)?.aisle;
-  const known = remembered || d.Ingredients.find((i) => normName(i.name) === key && i.aisle)?.aisle || fallback;
+export function aisleFor(d, name, fallback = 'Other', look = nameLookup(d)) {
+  const key = look.key(name);
+  const remembered = d.Aisles.filter((a) => look.key(a.name) === key).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0]?.aisle;
+  const known = remembered || d.Ingredients.find((i) => look.key(i.name) === key && i.aisle)?.aisle || fallback;
   return AISLES.includes(known) ? known : 'Other';
 }
 
@@ -165,16 +220,16 @@ export function scaleOf(recipe, portions) {
 }
 
 // What the current dishes need, one entry per ingredient.
-export function neededItems(d) {
+export function neededItems(d, look = nameLookup(d)) {
   const items = new Map();
   for (const dish of d.Dishes) {
     const recipe = d.Recipes.find((r) => r.recipe_id === dish.recipe_id && !r.deleted_at);
     if (!recipe) continue;
     const scale = scaleOf(recipe, num(dish.portions) ?? 1);
     for (const i of ingredientsOf(d, recipe.recipe_id)) {
-      const key = normName(i.name);
+      const key = look.key(i.name);
       if (!key) continue;
-      if (!items.has(key)) items.set(key, { key, name: cap(String(i.name).trim()), aisle: aisleFor(d, i.name, i.aisle || 'Other'), uses: [], quantities: [], missing: [] });
+      if (!items.has(key)) items.set(key, { key, name: look.name(i.name), aisle: aisleFor(d, i.name, i.aisle || 'Other', look), uses: [], quantities: [], missing: [] });
       const item = items.get(key);
       const unit = normUnit(i.unit);
       const amount = num(i.amount_max) ?? num(i.amount);
@@ -184,7 +239,7 @@ export function neededItems(d) {
         item.quantities.push({ qty: amount * scale, unit });
         text = fmtQty(amount * scale, unit);
       } else if (yes(i.uncertain)) { item.missing.push(recipe.name); text = 'amount missing'; }
-      item.uses.push({ recipe_id: recipe.recipe_id, recipe: recipe.name, portions: dish.portions, text, note: i.note, toTaste: unit === TO_TASTE });
+      item.uses.push({ recipe_id: recipe.recipe_id, recipe: recipe.name, portions: dish.portions, text, note: i.note, as: normName(i.name) === key ? '' : String(i.name).trim(), toTaste: unit === TO_TASTE });
     }
   }
   for (const item of items.values()) {
@@ -197,8 +252,14 @@ export function neededItems(d) {
 // Rebuilds the Shopping list rows after dishes or recipes change.
 // Checked items stay checked unless you now need more. Items added by hand always stay.
 export function rebuildShopping(d, now) {
-  const needed = neededItems(d);
-  const byKey = new Map(d['Shopping list'].filter((r) => !yes(r.added_by_hand)).map((r) => [normName(r.name), r]));
+  const look = nameLookup(d), needed = neededItems(d, look);
+  const byKey = new Map();
+  for (const r of d['Shopping list'].filter((x) => !yes(x.added_by_hand))) {
+    const key = look.key(r.name), had = byKey.get(key);
+    // Two lines that now count as one ingredient become one line, checked only if both were.
+    byKey.set(key, had ? { ...had, my_amount: '', amount: groupsText(combine([...parseGroups(had.amount), ...parseGroups(r.amount)])),
+      checked: yn(yes(had.checked) && yes(r.checked)), buy_anyway: yn(yes(had.buy_anyway) || yes(r.buy_anyway)), merged: true } : r);
+  }
   const rows = [];
   for (const item of needed.values()) {
     const recipes = [...new Set(item.uses.map((u) => u.recipe_id))].join(', ');
@@ -207,8 +268,10 @@ export function rebuildShopping(d, now) {
       rows.push({ item_id: newId('S'), name: item.name, amount: item.amount, my_amount: '', aisle: item.aisle, recipes, added_by_hand: 'No', checked: 'No', buy_anyway: 'No', updated_at: now });
       continue;
     }
-    const same = old.amount === item.amount && old.recipes === recipes && old.aisle === item.aisle;
-    rows.push(same ? old : { ...old, amount: item.amount, recipes, aisle: item.aisle, my_amount: old.amount === item.amount ? old.my_amount : '',
+    const name = normName(old.name) === normName(item.name) ? old.name : item.name;
+    const same = !old.merged && old.name === name && old.amount === item.amount && old.recipes === recipes && old.aisle === item.aisle;
+    const { merged, ...kept } = old;
+    rows.push(same ? old : { ...kept, name, amount: item.amount, recipes, aisle: item.aisle, my_amount: old.amount === item.amount ? old.my_amount : '',
       checked: yn(yes(old.checked) && !rose(old.amount, item.groups)), updated_at: now });
   }
   return rows.concat(d['Shopping list'].filter((r) => yes(r.added_by_hand)));
@@ -216,16 +279,16 @@ export function rebuildShopping(d, now) {
 
 // The list as the screen shows it.
 export function shoppingView(d) {
-  const needed = neededItems(d);
+  const look = nameLookup(d), needed = neededItems(d, look), pantry = pantryItems(d, look);
   const aisles = new Map(AISLES.map((a) => [a, []]));
   const have = [];
   let total = 0, left = 0;
   for (const row of d['Shopping list']) {
     const hand = yes(row.added_by_hand);
-    const need = hand ? null : needed.get(normName(row.name));
-    const entry = { row, need, hand, checked: yes(row.checked), missing: need?.missing.length > 0,
+    const need = hand ? null : needed.get(look.key(row.name));
+    const entry = { row, need, hand, checked: yes(row.checked), missing: need?.missing.length > 0, weee: weeeUrl(d, row.name, look),
       shown: row.my_amount || (need?.groups.length ? buyText(need.groups) : row.amount), exact: row.amount };
-    if (!hand && !yes(row.buy_anyway) && pantryStatus(d, row.name) === 'have') { have.push(entry); continue; }
+    if (!hand && !yes(row.buy_anyway) && pantryStatus(d, row.name, look, pantry) === 'have') { have.push(entry); continue; }
     aisles.get(AISLES.includes(row.aisle) ? row.aisle : 'Other').push(entry);
     total++;
     if (!entry.checked) left++;

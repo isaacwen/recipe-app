@@ -5,9 +5,9 @@ import { fixture } from './fixture.js';
 
 const start = () => { const s = fakeSheet(); s.fill(fixture()); return s; };
 
-test('set up makes seven tabs and a key, and can run again without losing anything', () => {
+test('set up makes eight tabs and a key, and can run again without losing anything', () => {
   const s = start(); const before = s.post().data;
-  assert.equal(Object.keys(s.sheets).length, 7); assert.equal(s.key.length, 40);
+  assert.equal(Object.keys(s.sheets).length, 8); assert.equal(s.key.length, 40);
   s.ctx.setUp();
   assert.equal(s.props.KEY, s.key); assert.deepEqual(s.post().data, before);
 });
@@ -66,4 +66,11 @@ test('works when columns are moved and says what to do when a tab is missing', (
   const d = s.post([{ op: 'putPantry', row: { ...fixture().Pantry[0], status: 'out', updated_at: '2027' } }]).data;
   assert.equal(d.Pantry[0].status, 'out'); assert.equal(s.sheets.Pantry.cells[1][1], 'my note');
   delete s.sheets.Aisles; assert.match(s.post().detail, /Aisles.*Set up/);
+});
+
+test('ingredient names: a sheet from before they existed gets the tab, and the latest edit wins', () => {
+  const s = start(); delete s.sheets['Ingredient names'];
+  const row = { name: 'Oil', other_names: 'vegetable oil\nneutral oil', weee_search: 'avocado oil', updated_at: '2026-02' };
+  assert.deepEqual(s.post([{ op: 'putNames', row }]).data['Ingredient names'], [row]);
+  assert.deepEqual(s.post([{ op: 'putNames', row: { ...row, weee_search: 'old', updated_at: '2026-01' } }]).data['Ingredient names'], [row]);
 });

@@ -13,7 +13,8 @@ var TABS = {
   'Dishes': ['dish_id', 'recipe_id', 'portions', 'added_at'],
   'Shopping list': ['item_id', 'name', 'amount', 'my_amount', 'aisle', 'recipes', 'added_by_hand', 'checked', 'buy_anyway', 'updated_at'],
   'Pantry': ['pantry_id', 'name', 'status', 'updated_at'],
-  'Aisles': ['name', 'aisle', 'updated_at']
+  'Aisles': ['name', 'aisle', 'updated_at'],
+  'Ingredient names': ['name', 'other_names', 'weee_search', 'updated_at']
 };
 
 function onOpen() {
@@ -27,19 +28,21 @@ function onOpen() {
 /** Adds any missing tabs and columns, and makes a key the first time. Safe to run again. */
 function setUp() {
   var book = SpreadsheetApp.getActiveSpreadsheet();
-  Object.keys(TABS).forEach(function (name) {
-    var sheet = book.getSheetByName(name) || book.insertSheet(name);
-    var width = Math.max(sheet.getLastColumn(), 1);
-    var have = sheet.getRange(1, 1, 1, width).getDisplayValues()[0].filter(String);
-    var missing = TABS[name].filter(function (c) { return have.indexOf(c) < 0; });
-    // Plain text everywhere, so "1/2" isn't turned into a date.
-    sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('@');
-    if (missing.length) sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
-    sheet.getRange(1, 1, 1, have.length + missing.length).setFontWeight('bold');
-    sheet.setFrozenRows(1);
-  });
+  Object.keys(TABS).forEach(function (name) { addTab_(book, name); });
   if (!props_().getProperty('KEY')) makeKey_();
   showKey();
+}
+
+function addTab_(book, name) {
+  var sheet = book.getSheetByName(name) || book.insertSheet(name);
+  var width = Math.max(sheet.getLastColumn(), 1);
+  var have = sheet.getRange(1, 1, 1, width).getDisplayValues()[0].filter(String);
+  var missing = TABS[name].filter(function (c) { return have.indexOf(c) < 0; });
+  // Plain text everywhere, so "1/2" isn't turned into a date.
+  sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('@');
+  if (missing.length) sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
+  sheet.getRange(1, 1, 1, have.length + missing.length).setFontWeight('bold');
+  sheet.setFrozenRows(1);
 }
 
 function showKey() {
@@ -69,6 +72,8 @@ function doPost(e) {
   if (!lock.tryLock(25000)) return reply_({ ok: false, error: 'busy' });
   try {
     var book = SpreadsheetApp.getActiveSpreadsheet();
+    // Added after the first version, so a sheet that was set up earlier doesn't need "Set up" again.
+    if (!book.getSheetByName('Ingredient names')) addTab_(book, 'Ingredient names');
     (body.ops || []).forEach(function (op) { if (OPS[op.op]) OPS[op.op](book, op); });
     SpreadsheetApp.flush();
     var data = {};
@@ -113,7 +118,8 @@ var OPS = {
   },
   putPantry: function (book, op) { upsert_(table_(book, 'Pantry'), 'pantry_id', op.row, newer_(op.row)); },
   deletePantry: function (book, op) { remove_(table_(book, 'Pantry'), function (v) { return v.pantry_id === op.pantry_id; }); },
-  putAisle: function (book, op) { upsert_(table_(book, 'Aisles'), 'name', op.row, newer_(op.row)); }
+  putAisle: function (book, op) { upsert_(table_(book, 'Aisles'), 'name', op.row, newer_(op.row)); },
+  putNames: function (book, op) { upsert_(table_(book, 'Ingredient names'), 'name', op.row, newer_(op.row)); }
 };
 
 function newer_(row) { return function (old) { return String(row.updated_at) >= String(old.updated_at); }; }

@@ -22,7 +22,13 @@ This repository holds only the app. Your recipes, your sheet's address and your 
 
 ## If you change `sheet/Code.gs`
 
-Paste the new version into the Apps Script editor, then choose **Deploy > Manage deployments**, edit the deployment, and pick **New version**. The address stays the same.
+The script in your sheet is a copy, so it doesn't change by itself. To update it:
+
+1. Open your recipe sheet on a computer and choose **Extensions > Apps Script**.
+2. Delete what's in the editor, paste all of [`sheet/Code.gs`](sheet/Code.gs), and save.
+3. Choose **Deploy > Manage deployments**, then the pencil. Under **Version** pick **New version**, and deploy.
+
+The address and your private key stay the same. Any new tabs are added the next time the app connects.
 
 ## Work on the app
 
